@@ -7,7 +7,7 @@
 <title>토핑작 도우미 · 쿠키런 킹덤 (비공식)</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="css/style.css?v=2026.12.11-2">
+<link rel="stylesheet" href="css/style.css?v=2026.12.11-3">
 </head>
 <body>
 <header class="topbar">
@@ -91,7 +91,7 @@
         </div>
         <div class="subf-head">
           <b>부옵션 필터</b>
-          <span class="hint">종류를 고르고 수치 범위(%)를 입력하세요. 칸을 비우면 그쪽 제한이 없습니다. 필터끼리는 서로 다른 부옵션 줄에 각각 맞아야 합니다.</span>
+          <span class="hint">종류를 고르고 수치를 입력하면 <b>그 수치</b>인 부옵션만 찾습니다. 수치를 비우면 종류만 봅니다. 필터끼리는 서로 다른 부옵션 줄에 각각 맞아야 합니다.</span>
           <button class="btn small ghost" id="fl-t-reset" type="button">필터 초기화</button>
         </div>
         <div class="sub-filters" id="fl-t-subs"></div>
@@ -192,9 +192,29 @@
         </label>
         <p class="hint">목표 스탯이 많고 장비가 많을수록 오래 걸립니다. 정확히 일치하는 조합이 없으면 오차가 가장 작은 조합을 보여줍니다.</p>
       </div>
+      <div class="panel wide" id="panel-series">
+        <h2>새 특별 토핑 추가 <small>시리즈 이름 + 착용 가능 쿠키</small></h2>
+        <p class="hint">새 특별 토핑 시리즈가 출시되면 이름과 착용할 수 있는 쿠키를 적어 두세요. 토핑 종류는 10종 모두 쓸 수 있는 시리즈로 등록됩니다. 추가하면 토핑 탭의 시리즈 선택(맨 위)에 나타나고, 추천에서는 해당 쿠키를 골랐을 때 사용됩니다.</p>
+        <div class="cs-form">
+          <div class="cs-name-row">
+            <input id="cs-name" maxlength="30" placeholder="시리즈 이름 (예: ○○을 품은)" autocomplete="off">
+            <label class="check"><input type="checkbox" id="cs-all"> 모든 쿠키 착용 가능</label>
+          </div>
+          <div class="cs-cookie-row" id="cs-cookie-row">
+            <input id="cs-cookie" list="cookie-list" placeholder="착용 가능한 쿠키 이름 — Enter 로 추가 (쉼표로 여러 개 가능)" autocomplete="off">
+            <button class="btn ghost" id="cs-cookie-add" type="button">쿠키 넣기</button>
+          </div>
+          <div class="cs-chips" id="cs-chips"></div>
+          <div class="btn-row">
+            <button class="btn ghost hidden" id="cs-cancel" type="button">취소</button>
+            <button class="btn primary big" id="cs-save" type="button">시리즈 추가</button>
+          </div>
+        </div>
+        <div class="cs-list" id="cs-list"></div>
+      </div>
       <div class="panel wide" id="panel-cookies">
         <h2>쿠키 관리 <small>전투 유형 = 비스킷 형태</small></h2>
-        <p class="hint">추천 탭에서 쿠키를 고르면 여기서 정한 전투 유형의 비스킷 형태가 자동으로 선택됩니다. 새로 출시된 쿠키는 이름과 전투 유형을 추가하세요. (새 쿠키는 일반 토핑과 "모두의 긍지가 담긴" 특별토핑만 추천에 쓰입니다.)</p>
+        <p class="hint">추천 탭에서 쿠키를 고르면 여기서 정한 전투 유형의 비스킷 형태가 자동으로 선택됩니다. 새로 출시된 쿠키는 이름과 전투 유형을 추가하세요. (새 쿠키가 쓸 수 있는 특별토핑은 위의 "새 특별 토핑 추가"에서 정합니다. 없으면 일반 토핑과 "모두의 긍지가 담긴"만 추천에 쓰입니다.)</p>
         <div class="cm-add">
           <input id="cm-name" maxlength="20" placeholder="새 쿠키 이름 (예: ○○맛 쿠키)" autocomplete="off">
           <select id="cm-form" aria-label="전투 유형"></select>
@@ -234,10 +254,10 @@
 <div class="toast" id="toast"></div>
 <div class="modal hidden" id="modal"><div class="modal-box"><div id="modal-body"></div><div class="btn-row"><button class="btn ghost" id="modal-no">취소</button><button class="btn primary" id="modal-yes">확인</button></div></div></div>
 
-<script src="js/data.js?v=2026.12.11-2"></script>
-<script src="js/images.js?v=2026.12.11-2"></script>
-<script src="js/icons.js?v=2026.12.11-2"></script>
-<script src="js/solver.js?v=2026.12.11-2"></script>
-<script src="js/app.js?v=2026.12.11-2"></script>
+<script src="js/data.js?v=2026.12.11-3"></script>
+<script src="js/images.js?v=2026.12.11-3"></script>
+<script src="js/icons.js?v=2026.12.11-3"></script>
+<script src="js/solver.js?v=2026.12.11-3"></script>
+<script src="js/app.js?v=2026.12.11-3"></script>
 </body>
 </html>

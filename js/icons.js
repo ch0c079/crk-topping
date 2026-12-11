@@ -1,8 +1,8 @@
 /* =========================================================
  * 토핑작 도우미 - 아이콘
- * 토핑(마름모)·타르트(별 프레임)는 js/images.js 의 이미지(IMG_DATA, base64 WebP)를 쓰고,
- * 비스킷은 자체 제작 SVG를 쓴다.
- * 이미지는 CSS 클래스(.im-top-키 / .im-tart-키)에 한 번만 정의해 두고, 아이콘 HTML은 클래스만 참조한다
+ * 토핑(마름모)·타르트(별 프레임)·비스킷(형태별 문장)은 js/images.js 의 이미지(IMG_DATA, base64 WebP)를 쓴다.
+ * (비스킷 이미지가 없을 때만 자체 제작 SVG로 대신 그린다.)
+ * 이미지는 CSS 클래스(.im-top-키 / .im-tart-키 / .im-bis-키)에 한 번만 정의해 두고, 아이콘 HTML은 클래스만 참조한다
  * (목록에 수백 개를 그려도 base64가 반복되지 않는다).
  * ========================================================= */
 'use strict';
@@ -20,10 +20,9 @@ var Icons = (function () {
   (function injectImageCss() {
     if (typeof IMG_DATA === 'undefined' || typeof document === 'undefined') return;
     var css = '';
-    ['topping', 'tart'].forEach(function (kind) {
-      var cls = kind === 'topping' ? 'im-top-' : 'im-tart-';
-      Object.keys(IMG_DATA[kind] || {}).forEach(function (k) {
-        css += '.' + cls + k + '{background-image:url(' + IMG_DATA[kind][k] + ')}';
+    [['topping', 'im-top-'], ['tart', 'im-tart-'], ['biscuit', 'im-bis-']].forEach(function (kc) {
+      Object.keys(IMG_DATA[kc[0]] || {}).forEach(function (k) {
+        css += '.' + kc[1] + k + '{background-image:url(' + IMG_DATA[kc[0]][k] + ')}';
       });
     });
     var st = document.createElement('style');
@@ -48,6 +47,7 @@ var Icons = (function () {
     return '<span class="ico im im-tart-' + type + '" role="img" aria-label="' + T.name + ' 타르트" style="width:' + size + 'px;height:' + size + 'px"></span>';
   }
 
+  /* ---------- 비스킷 ---------- */
   var FORM_GLYPH = {
     '방어형': '<path d="M32 22l9 3v7c0 5-4 8-9 10-5-2-9-5-9-10v-7z" fill="#fff"/>',
     '돌격형': '<path d="M29 20h6v15h4v3h-4v4h-6v-4h-4v-3h4z" fill="#fff"/>',
@@ -59,8 +59,8 @@ var Icons = (function () {
     '회복형': '<path d="M29 21h6v8h8v6h-8v8h-6v-8h-8v-6h8z" fill="#fff"/>'
   };
 
-  function biscuit(form, element, size) {
-    size = size || 56;
+  /* 이미지가 없을 때 쓰는 예비 SVG(속성 색 방패 + 형태 기호) */
+  function biscuitSvg(form, element, size) {
     var id = 'b' + (++uid);
     var ec = ELEMENT_COLOR[element] || '#7a7f99';
     return '<svg class="ico" width="' + size + '" height="' + size + '" viewBox="0 0 64 64" aria-label="' + (form || '') + ' 비스킷">' +
@@ -69,6 +69,16 @@ var Icons = (function () {
       '<path d="M32 10l18 6v14c0 11-7 19-18 24-11-5-18-13-18-24V16z" fill="' + ec + '" stroke="' + shade(ec, -0.35) + '" stroke-width="1.5"/>' +
       (FORM_GLYPH[form] || '') +
       '</svg>';
+  }
+
+  /* 비스킷: 형태별 문장 이미지. 속성은 오른쪽 아래 색 점으로 표시 */
+  function biscuit(form, element, size) {
+    size = size || 56;
+    var key = BISCUIT_IMG[form];
+    if (!key || typeof IMG_DATA === 'undefined' || !IMG_DATA.biscuit || !IMG_DATA.biscuit[key]) return biscuitSvg(form, element, size);
+    var ec = ELEMENT_COLOR[element];
+    return '<span class="ico im im-bis-' + key + '" role="img" aria-label="' + form + ' 비스킷' + (element ? ' · ' + element + ' 속성' : '') +
+      '" style="width:' + size + 'px;height:' + size + 'px">' + (ec ? '<i class="el-dot" title="' + element + '" style="background:' + ec + '"></i>' : '') + '</span>';
   }
 
   return { topping: topping, tart: tart, biscuit: biscuit, shade: shade };

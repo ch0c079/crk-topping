@@ -49,8 +49,9 @@
    * T: [id, type, main, opt, optVal]
    * B: [id, name, form, element, s1, v1, s2, v2, s3, v3, s4, v4]
    * cf: { 쿠키이름: 비스킷 형태 }  (쿠키 전투 유형 — 내장 쿠키 지정값 + 직접 추가한 쿠키)
-   * cc: [직접 추가한 쿠키 이름]    (v:1 유지, 없으면 빈 목록 → 이전 백업과 호환) */
-  var DB = { nid: { p: 1, t: 1, b: 1 }, toppings: [], tarts: [], biscuits: [], cookieForms: {}, customCookies: [], prefs: { time: 15000, max: 30, targets: {}, cookie: '', element: '', tartOpt: '', onlyNormal: false } };
+   * cc: [직접 추가한 쿠키 이름]    (v:1 유지, 없으면 빈 목록 → 이전 백업과 호환)
+   * cs: [{ n: 시리즈 이름, c: 'ALL' | [쿠키 이름…] }]  (설정에서 추가한 새 특별토핑 시리즈, 없으면 빈 목록) */
+  var DB = { nid: { p: 1, t: 1, b: 1 }, toppings: [], tarts: [], biscuits: [], cookieForms: {}, customCookies: [], customSeries: [], prefs: { time: 15000, max: 30, targets: {}, cookie: '', element: '', tartOpt: '', onlyNormal: false } };
 
   function pack() {
     return {
@@ -58,7 +59,7 @@
       P: DB.toppings.map(function (p) { var a = [p.id, p.type, p.series]; p.subs.forEach(function (s) { a.push(s[0], s[1]); }); return a; }),
       T: DB.tarts.map(function (t) { return [t.id, t.type, t.main, t.opt, t.optVal]; }),
       B: DB.biscuits.map(function (b) { var a = [b.id, b.name || '', b.form, b.element]; b.subs.forEach(function (s) { a.push(s[0], s[1]); }); return a; }),
-      cf: DB.cookieForms, cc: DB.customCookies, prefs: DB.prefs
+      cf: DB.cookieForms, cc: DB.customCookies, cs: DB.customSeries, prefs: DB.prefs
     };
   }
   function unpack(o) {
@@ -67,6 +68,9 @@
       nid: o.nid || { p: 1, t: 1, b: 1 }, toppings: [], tarts: [], biscuits: [],
       cookieForms: (o.cf && typeof o.cf === 'object') ? o.cf : {},
       customCookies: Array.isArray(o.cc) ? o.cc.filter(function (x) { return typeof x === 'string' && x; }) : [],
+      customSeries: Array.isArray(o.cs) ? o.cs.filter(function (x) { return x && typeof x.n === 'string' && x.n; }).map(function (x) {
+        return { n: x.n, c: x.c === 'ALL' ? 'ALL' : (Array.isArray(x.c) ? x.c.filter(function (c) { return typeof c === 'string' && c; }) : []) };
+      }) : [],
       prefs: Object.assign({}, DB.prefs, o.prefs || {})
     };
     o.P.forEach(function (a) {
@@ -101,6 +105,7 @@
       var s = localStorage.getItem(STORE_KEY);
       if (s) DB = unpack(JSON.parse(s));
     } catch (e) { console.error(e); toast('저장된 데이터를 읽지 못했습니다.'); }
+    applyCustomSeries(DB.customSeries);
   }
 
   /* ---------------- 탭 ---------------- */
@@ -204,10 +209,26 @@
   /* =================== 토핑 =================== */
   var FT = { type: 'raspberry', edit: null, page: 1 };
   var SUBF_N = 3;                                   // 부옵션 필터 개수
+
+  /* 시리즈 선택창에 보일 순서: 설정에서 추가한 시리즈(최근 것 먼저) → 기본 시리즈 */
+  function seriesOrder() {
+    return SERIES.filter(function (s) { return s.custom; }).reverse().concat(SERIES.filter(function (s) { return !s.custom; }));
+  }
+  /* 토핑 입력 폼의 시리즈 선택 + 목록의 시리즈 필터를 (사용자 시리즈 포함해) 다시 만든다. 현재 선택은 가능하면 유지 */
+  function renderSeriesOptions() {
+    var f = $('ft-series'), cur = f.value || NORMAL_SERIES;
+    if (cur !== NORMAL_SERIES && !SERIES_BY_NAME[cur]) cur = NORMAL_SERIES;
+    f.innerHTML = optHtml([{ v: NORMAL_SERIES, t: '일반 토핑' }].concat(seriesOrder().map(function (s) {
+      return { v: s.name, t: '특별: ' + s.name + (s.types === 'limited' ? ' (5종)' : '') };
+    })), cur);
+    var g = $('fl-t-series'), gcur = g.value;
+    g.innerHTML = optHtml([{ v: '__normal', t: '일반만' }, { v: '__special', t: '특별만' }].concat(seriesOrder().map(function (s) { return { v: s.name, t: s.name }; })), gcur, '모든 시리즈');
+  }
   function initToppingForm() {
-    $('ft-series').innerHTML = optHtml([{ v: NORMAL_SERIES, t: '일반 토핑' }].concat(SERIES.map(function (s) { return { v: s.name, t: '특별: ' + s.name + (s.types === 'limited' ? ' (5종)' : '') }; })), NORMAL_SERIES);
     typePicker($('ft-types'), function (t) { FT.type = t; refreshToppingForm(); }, function (k) { return Icons.topping(k, 44); });
     buildSubRows($('ft-subs'), 3, TOPPING_SUB_STATS, function (k) { return STAT_NAME[k]; });
+    $('fl-t-type').innerHTML = optHtml(TOPPINGS.map(function (t) { return { v: t.key, t: t.name }; }), '', '모든 종류');
+    renderSeriesOptions();
     $('ft-series').onchange = function () {
       var allowed = seriesTypes(this.value);
       if (allowed.indexOf(FT.type) < 0) FT.type = allowed[0];
@@ -219,21 +240,18 @@
     $('ft-cancel').onclick = cancelToppingEdit;
     enterNav($('form-topping'), saveTopping);
     // 목록 필터
-    $('fl-t-type').innerHTML = optHtml(TOPPINGS.map(function (t) { return { v: t.key, t: t.name }; }), '', '모든 종류');
-    $('fl-t-series').innerHTML = optHtml([{ v: '__normal', t: '일반만' }, { v: '__special', t: '특별만' }].concat(SERIES.map(function (s) { return { v: s.name, t: s.name }; })), '', '모든 시리즈');
     ['fl-t-type', 'fl-t-series', 'fl-t-sort'].forEach(function (id) { $(id).onchange = function () { FT.page = 1; renderToppingList(); }; });
     initSubFilters();
     refreshToppingForm();
   }
 
-  /* ----- 부옵션 필터 3개 (종류 + 최소~최대 수치) ----- */
+  /* ----- 부옵션 필터 3개 (종류 + 그 수치 하나) ----- */
   function initSubFilters() {
     var h = '';
     for (var i = 0; i < SUBF_N; i++) {
-      h += '<div class="subf" data-i="' + i + '"><div class="subf-t">부옵션 필터 ' + (i + 1) + '</div>' +
+      h += '<div class="subf" data-i="' + i + '">' +
         '<select data-sf-stat="' + i + '" aria-label="부옵션 필터 ' + (i + 1) + ' 종류">' + optHtml(TOPPING_SUB_STATS.map(function (k) { return { v: k, t: STAT_NAME[k] }; }), '', '제한 없음') + '</select>' +
-        '<div class="subf-range"><input data-sf-min="' + i + '" type="text" inputmode="decimal" placeholder="최소" autocomplete="off" disabled aria-label="최소 수치">' +
-        '<span>~</span><input data-sf-max="' + i + '" type="text" inputmode="decimal" placeholder="최대" autocomplete="off" disabled aria-label="최대 수치"><span>%</span></div></div>';
+        '<label class="subf-v"><input data-sf-val="' + i + '" type="text" inputmode="decimal" placeholder="수치" autocomplete="off" disabled aria-label="부옵션 필터 ' + (i + 1) + ' 수치"><i>%</i></label></div>';
     }
     $('fl-t-subs').innerHTML = h;
     var onChange = function () { FT.page = 1; renderToppingList(); };
@@ -244,26 +262,23 @@
       onChange();
     };
   }
-  /* 화면의 필터 입력을 읽어 [{stat, lo, hi}] (×100 정수, 한쪽이 빈칸이면 null) 로 돌려준다. 종류를 고른 필터만 적용. */
+  /* 화면의 필터 입력을 읽어 [{stat, val}] (val = ×100 정수, 수치를 비우면 null = 종류만) 로 돌려준다. 종류를 고른 필터만 적용. */
   function readSubFilters() {
     var out = [], box = $('fl-t-subs');
     for (var i = 0; i < SUBF_N; i++) {
       var card = box.querySelector('.subf[data-i="' + i + '"]');
-      var sEl = card.querySelector('[data-sf-stat]'), mnEl = card.querySelector('[data-sf-min]'), mxEl = card.querySelector('[data-sf-max]');
+      var sEl = card.querySelector('[data-sf-stat]'), vEl = card.querySelector('[data-sf-val]');
       var stat = sEl.value;
       card.classList.toggle('on', !!stat);
-      mnEl.disabled = mxEl.disabled = !stat;
-      if (!stat) { mnEl.value = ''; mxEl.value = ''; mnEl.classList.remove('invalid'); mxEl.classList.remove('invalid'); continue; }
-      var mn = parseVal(mnEl.value, true), mx = parseVal(mxEl.value, true);
-      var lo = (mn === null || isNaN(mn)) ? null : toInt(mn), hi = (mx === null || isNaN(mx)) ? null : toInt(mx);
-      var reversed = lo !== null && hi !== null && lo > hi;
-      mnEl.classList.toggle('invalid', (mn !== null && isNaN(mn)) || reversed);
-      mxEl.classList.toggle('invalid', (mx !== null && isNaN(mx)) || reversed);
-      out.push({ stat: stat, lo: lo, hi: hi });
+      vEl.disabled = !stat;
+      if (!stat) { vEl.value = ''; vEl.classList.remove('invalid'); continue; }
+      var v = parseVal(String(vEl.value).replace(/[.,]\s*$/, ''), true);      // "2." 처럼 쓰는 중이어도 2 로 본다
+      vEl.classList.toggle('invalid', v !== null && isNaN(v));
+      out.push({ stat: stat, val: (v === null || isNaN(v)) ? null : toInt(v) });
     }
     return out;
   }
-  /* 토핑의 부옵션 줄들 중, 필터마다 서로 다른 줄 하나씩 조건(종류+범위)을 만족하게 배정할 수 있는지 */
+  /* 토핑의 부옵션 줄들 중, 필터마다 서로 다른 줄 하나씩 조건(종류 + 정확히 같은 수치)을 만족하게 배정할 수 있는지 */
   function matchSubFilters(p, fs) {
     if (!fs.length) return true;
     var lines = p.subs.map(function (s) { return { k: s[0], v: toInt(s[1]) }; });
@@ -273,7 +288,7 @@
       var f = fs[fi];
       for (var li = 0; li < lines.length; li++) {
         var l = lines[li];
-        if (used[li] || l.k !== f.stat || (f.lo !== null && l.v < f.lo) || (f.hi !== null && l.v > f.hi)) continue;
+        if (used[li] || l.k !== f.stat || (f.val !== null && l.v !== f.val)) continue;
         used[li] = true;
         if (go(fi + 1)) return true;
         used[li] = false;
@@ -598,7 +613,7 @@
     var series = allowedSeriesFor(inList ? c : '', false).filter(function (s) { return s !== NORMAL_SERIES; });
     $('rec-series-hint').innerHTML = !c ? '쿠키를 고르면 착용 가능한 특별토핑이 표시됩니다.' :
       inList ? '착용 가능 특별토핑: <b>' + esc(series.join(', ')) + '</b>' :
-      custom ? '직접 추가한 쿠키입니다. 일반 토핑과 "모두의 긍지가 담긴" 토핑만 사용합니다.' :
+      custom ? '직접 추가한 쿠키입니다. 일반 토핑과 "모두의 긍지가 담긴" 토핑만 사용합니다. (설정 > 새 특별 토핑 추가에서 이 쿠키가 쓸 수 있는 시리즈를 정할 수 있어요)' :
       '목록에 없는 쿠키입니다. 일반 토핑과 "모두의 긍지가 담긴" 토핑만 사용합니다. (설정 > 쿠키 관리에서 추가할 수 있어요)';
 
     var sel = $('rec-form'), f = known ? formOf(c) : '', auto = known && !!f;
@@ -638,6 +653,7 @@
     var input = {
       toppings: DB.toppings, tarts: DB.tarts, biscuits: DB.biscuits,
       cookie: COOKIE_LIST.indexOf(cookie) >= 0 ? cookie : '',
+      customSeries: DB.customSeries,                       // 계산용 Worker 도 같은 시리즈 목록을 쓰게 함께 보낸다
       onlyNormal: $('rec-onlynormal').checked, form: form,
       bisElement: $('rec-element').value, tartOpt: $('rec-tartopt').value,
       targets: targets, maxResults: Number(DB.prefs.max) || 30, timeLimit: Number(DB.prefs.time) || 15000
@@ -656,7 +672,7 @@
       renderResults(res, input);
     }
     try {
-      worker = new Worker('js/solver.js?v=' + APP_VERSION);
+      worker = new Worker('js/worker.js?v=' + APP_VERSION);
       worker.onmessage = function (e) {
         if (e.data.type === 'progress') onProg(e.data.p);
         else if (e.data.type === 'done') { worker.terminate(); onDone(e.data.res); }
@@ -810,6 +826,113 @@
       '<br>브라우저 저장 용량 약 ' + kb.toLocaleString() + 'KB 사용 (최대치 입력 시 약 1~2MB, 한도 약 5MB)';
   }
 
+  /* ----- 새 특별 토핑 시리즈 (설정) ----- */
+  var CS = { cookies: [], edit: null };        // 입력 중인 쿠키 목록 / 수정 중인 시리즈 이름
+  function csRenderChips() {
+    var all = $('cs-all').checked;
+    $('cs-cookie-row').classList.toggle('hidden', all);
+    $('cs-chips').classList.toggle('hidden', all);
+    $('cs-chips').innerHTML = CS.cookies.length ? CS.cookies.map(function (c, i) {
+      return '<span class="chip">' + esc(c) + '<button type="button" data-cs-rm="' + i + '" aria-label="' + esc(c) + ' 빼기">×</button></span>';
+    }).join('') : '<span class="cs-empty">착용 가능한 쿠키를 추가하세요.</span>';
+  }
+  /* 쉼표/줄바꿈으로 여러 이름을 한 번에 넣을 수 있다. 목록에 있는 쿠키는 띄어쓰기 차이를 목록 표기로 맞춘다 */
+  function csAddCookies(raw) {
+    var parts = String(raw).split(/[,\n]/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    if (!parts.length) return;
+    var known = allCookies(), unknown = [];
+    parts.forEach(function (c) {
+      var k = known.filter(function (x) { return noSpace(x) === noSpace(c); })[0], name = k || c;
+      if (CS.cookies.some(function (x) { return noSpace(x) === noSpace(name); })) return;
+      if (!k) unknown.push(c);
+      CS.cookies.push(name);
+    });
+    $('cs-cookie').value = '';
+    csRenderChips();
+    if (unknown.length) toast('목록에 없는 쿠키: ' + unknown.join(', ') + ' — 이름이 맞는지 확인하세요. (새 쿠키로 등록됩니다)');
+    $('cs-cookie').focus();
+  }
+  function csReset() {
+    CS.edit = null; CS.cookies = [];
+    $('cs-name').value = ''; $('cs-name').disabled = false; $('cs-all').checked = false; $('cs-cookie').value = '';
+    $('cs-save').textContent = '시리즈 추가'; $('cs-cancel').classList.add('hidden');
+    csRenderChips(); renderCustomSeriesList();
+  }
+  function csSave() {
+    var name = $('cs-name').value.replace(/\s+/g, ' ').trim(), all = $('cs-all').checked;
+    if (!name) return toast('시리즈 이름을 입력하세요.');
+    if (!CS.edit) {
+      if (name[0] === '_') return toast('이름은 _ 로 시작할 수 없습니다.');
+      if (name === NORMAL_SERIES || SERIES.some(function (s) { return noSpace(s.name) === noSpace(name); })) return toast('이미 있는 시리즈 이름입니다: ' + name);
+    }
+    if (!all && $('cs-cookie').value.trim()) csAddCookies($('cs-cookie').value);       // 적다 만 쿠키 이름도 함께 넣는다
+    if (!all && !CS.cookies.length) return toast('착용 가능한 쿠키를 하나 이상 추가하거나 "모든 쿠키 착용 가능"을 선택하세요.');
+    var c = all ? 'ALL' : CS.cookies.slice();
+    if (CS.edit) {
+      var s = DB.customSeries.find(function (x) { return x.n === CS.edit; });
+      if (s) s.c = c;
+      toast('"' + CS.edit + '" 수정됨');
+    } else {
+      DB.customSeries.push({ n: name, c: c });
+      toast('"' + name + '" 추가됨 · 토핑 탭 시리즈 선택 맨 위에 있어요');
+    }
+    csReset(); save(); onSeriesChanged();
+  }
+  function csEdit(name) {
+    var s = DB.customSeries.find(function (x) { return x.n === name; }); if (!s) return;
+    CS.edit = name; CS.cookies = s.c === 'ALL' ? [] : s.c.slice();
+    $('cs-name').value = name; $('cs-name').disabled = true; $('cs-all').checked = s.c === 'ALL'; $('cs-cookie').value = '';
+    $('cs-save').textContent = '수정 저장'; $('cs-cancel').classList.remove('hidden');
+    csRenderChips(); renderCustomSeriesList();
+    $('cs-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function csDelete(name) {
+    var idx = DB.customSeries.findIndex(function (x) { return x.n === name; }); if (idx < 0) return;
+    var n = DB.toppings.filter(function (p) { return p.series === name; }).length;
+    if (n) return toast('"' + name + '" 토핑이 ' + n + '개 있어 지울 수 없습니다. 토핑 탭에서 이 시리즈 토핑을 먼저 지워 주세요.');
+    var removed = DB.customSeries.splice(idx, 1)[0];
+    if (CS.edit === name) csReset();
+    save(); onSeriesChanged();
+    toast('"' + name + '" 삭제됨', { label: '되돌리기', fn: function () {
+      DB.customSeries.splice(Math.min(idx, DB.customSeries.length), 0, removed); save(); onSeriesChanged();
+    } });
+  }
+  function renderCustomSeriesList() {
+    var list = DB.customSeries.slice().reverse();
+    $('cs-list').innerHTML = list.length ? list.map(function (s) {
+      var n = DB.toppings.filter(function (p) { return p.series === s.n; }).length;
+      return '<div class="cs-item' + (CS.edit === s.n ? ' editing' : '') + '" data-n="' + esc(s.n) + '">' +
+        '<div class="t1">' + esc(s.n) + '<small>보유 토핑 ' + n + '개 · ' + (s.c === 'ALL' ? '모든 쿠키' : '쿠키 ' + s.c.length + '명') + '</small></div>' +
+        '<div class="t2">' + (s.c === 'ALL' ? '모든 쿠키가 착용할 수 있습니다.' : esc(s.c.join(', '))) + '</div>' +
+        '<div class="acts"><button type="button" data-cs-edit>쿠키 수정</button><button type="button" class="del" data-cs-del>삭제</button></div></div>';
+    }).join('') : '<div class="cs-none">아직 추가한 새 특별 토핑이 없습니다.</div>';
+  }
+  /* 시리즈 목록이 바뀐 뒤 화면 갱신(토핑 탭 시리즈 선택·필터, 추천 탭 쿠키 안내, 쿠키 목록) */
+  function onSeriesChanged() {
+    applyCustomSeries(DB.customSeries);
+    renderSeriesOptions(); refreshToppingForm(); renderToppingList();
+    renderCustomSeriesList();
+    renderCookieDatalist(); renderCookieManager(); onCookieChange();
+  }
+  function initSeriesManager() {
+    $('cs-all').onchange = csRenderChips;
+    $('cs-cookie-add').onclick = function () { csAddCookies($('cs-cookie').value); };
+    $('cs-cookie').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); csAddCookies(this.value); } });
+    $('cs-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('cs-cookie').focus(); } });
+    $('cs-chips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cs-rm]'); if (!b) return;
+      CS.cookies.splice(Number(b.dataset.csRm), 1); csRenderChips();
+    });
+    $('cs-save').onclick = csSave;
+    $('cs-cancel').onclick = csReset;
+    $('cs-list').addEventListener('click', function (e) {
+      var item = e.target.closest('.cs-item'); if (!item) return;
+      if (e.target.closest('[data-cs-edit]')) csEdit(item.dataset.n);
+      else if (e.target.closest('[data-cs-del]')) csDelete(item.dataset.n);
+    });
+    csRenderChips(); renderCustomSeriesList();
+  }
+
   /* ----- 쿠키 관리 (설정) ----- */
   var CM = { q: '', unset: false };
   function updateCookieCount() {
@@ -876,12 +999,14 @@
     renderStorage();
     $('set-time').value = String(DB.prefs.time || 15000);
     $('set-max').value = String(DB.prefs.max || 30);
+    renderCustomSeriesList();
     renderCookieManager();
   }
   function initSettings() {
     $('app-version').textContent = 'v' + APP_VERSION;
     $('set-time').onchange = function () { DB.prefs.time = Number(this.value); save(); };
     $('set-max').onchange = function () { DB.prefs.max = Number(this.value); save(); };
+    initSeriesManager();
     initCookieManager();
     $('btn-export').onclick = function () {
       var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -900,7 +1025,7 @@
         try { d = unpack(JSON.parse(rd.result)); } catch (e) { return toast('불러오기 실패: ' + e.message); }
         confirmBox('<h2>백업 불러오기</h2><p>토핑 ' + d.toppings.length + '개, 타르트 ' + d.tarts.length + '개, 비스킷 ' + d.biscuits.length + '개가 들어 있습니다.<br>현재 데이터를 <b>모두 교체</b>할까요?</p>').then(function (ok) {
           if (!ok) return;
-          DB = d; save(); rerenderAll(); toast('백업을 불러왔습니다.');
+          DB = d; csReset(); save(); rerenderAll(); toast('백업을 불러왔습니다.');
         });
       };
       rd.readAsText(f);
@@ -910,7 +1035,7 @@
         var k = b.dataset.clear, label = { toppings: '토핑', tarts: '타르트', biscuits: '비스킷', all: '모든 데이터' }[k];
         confirmBox('<h2>' + label + ' 삭제</h2><p>' + label + '를 모두 삭제합니다. 되돌릴 수 없으니 필요하면 먼저 백업하세요.</p>').then(function (ok) {
           if (!ok) return;
-          if (k === 'all') { DB.toppings = []; DB.tarts = []; DB.biscuits = []; DB.cookieForms = {}; DB.customCookies = []; DB.nid = { p: 1, t: 1, b: 1 }; }
+          if (k === 'all') { DB.toppings = []; DB.tarts = []; DB.biscuits = []; DB.cookieForms = {}; DB.customCookies = []; DB.customSeries = []; DB.nid = { p: 1, t: 1, b: 1 }; csReset(); }
           else DB[k] = [];
           save(); rerenderAll(); toast(label + ' 삭제 완료');
         });
@@ -930,7 +1055,7 @@
       '비스킷 속성: 12종 + 무속성(무속성에는 속성 피해 증가 부옵션이 없음)',
       '비스킷 속성 피해 증가는 비스킷 고유옵션 칸에 표시',
       '쿠키는 자기 전투 유형과 같은 형태의 비스킷만 장착 → 추천 탭에서 쿠키를 고르면 형태가 자동 선택',
-      '특별토핑은 착용 가능한 쿠키를 골랐을 때만 추천에 사용',
+      '특별토핑은 착용 가능한 쿠키를 골랐을 때만 추천에 사용 · 새 시리즈는 설정에서 이름과 쿠키를 추가(토핑 종류는 10종 모두 가능)',
       '계산은 소수 둘째 자리까지 정확히, 표시는 소수 첫째 자리(반올림)'
     ];
     $('rules').innerHTML = rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
@@ -959,7 +1084,8 @@
 
   /* =================== 시작 =================== */
   function rerenderAll() {
-    updateCounts(); renderToppingList(); renderTartList(); renderBiscuitList(); renderSettings();
+    applyCustomSeries(DB.customSeries);
+    updateCounts(); renderSeriesOptions(); refreshToppingForm(); renderToppingList(); renderTartList(); renderBiscuitList(); renderSettings();
     renderCookieDatalist(); onCookieChange();
   }
   function bindListActions() {

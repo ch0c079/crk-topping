@@ -4,7 +4,7 @@
  * ========================================================= */
 'use strict';
 
-var APP_VERSION = '2026.12.11-2';
+var APP_VERSION = '2026.12.11-3';
 
 /* 장착 효과 11종 — 순서 = 화면(2열) 표시 순서 */
 var STATS = [
@@ -49,7 +49,8 @@ var SET_STEPS = [2, 3, 5, 6];
 
 /* 특별토핑 시리즈별 착용 가능 쿠키
  * types: 'limited' = 라즈베리/초콜릿칩/아몬드/캐러멜/애플젤리만, 'all' = 10종 전부
- * cookies: 'ALL' = 모든 쿠키 */
+ * cookies: 'ALL' = 모든 쿠키
+ * custom: true = 사용자가 설정에서 추가한 시리즈(applyCustomSeries 가 넣고 뺀다. 항상 types 'all') */
 var LIMITED_TYPES = ['raspberry', 'choco', 'almond', 'caramel', 'apple'];
 var NORMAL_SERIES = '일반';
 var SERIES = [
@@ -102,14 +103,30 @@ function seriesTypes(seriesName) {
   return s.types === 'limited' ? LIMITED_TYPES.slice() : TOPPING_KEYS.slice();
 }
 
-/* 특별토핑 목록에 등장하는 모든 쿠키 (가나다순) */
-var COOKIE_LIST = (function () {
+/* 특별토핑 목록에 등장하는 모든 쿠키 (가나다순). 사용자 시리즈가 바뀌면 applyCustomSeries 가 같은 배열을 다시 채운다 */
+function buildCookieList() {
   var set = {};
   SERIES.forEach(function (s) {
     if (Array.isArray(s.cookies)) s.cookies.forEach(function (c) { set[c] = true; });
   });
   return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, 'ko'); });
-})();
+}
+var COOKIE_LIST = buildCookieList();
+
+/* 사용자가 추가한 특별토핑 시리즈 반영. list = [{ n: 이름, c: 'ALL' 또는 [쿠키 이름…] }]
+ * 앱(저장 데이터)과 계산용 Web Worker 양쪽에서 같은 목록으로 호출한다. 여러 번 불러도 결과가 같다. */
+function applyCustomSeries(list) {
+  for (var i = SERIES.length - 1; i >= 0; i--) if (SERIES[i].custom) SERIES.splice(i, 1);
+  (list || []).forEach(function (x) {
+    if (!x || !x.n || SERIES_BY_NAME[x.n] && !SERIES_BY_NAME[x.n].custom) return;   // 기본 시리즈와 이름이 겹치면 무시
+    SERIES.push({ name: x.n, types: 'all', cookies: x.c === 'ALL' ? 'ALL' : (Array.isArray(x.c) ? x.c.slice() : []), custom: true });
+  });
+  SERIES_BY_NAME = {};
+  SERIES.forEach(function (s) { SERIES_BY_NAME[s.name] = s; });
+  var cl = buildCookieList();
+  COOKIE_LIST.length = 0;
+  Array.prototype.push.apply(COOKIE_LIST, cl);
+}
 
 /* 쿠키가 착용 가능한 토핑 시리즈 (일반 포함) */
 function allowedSeriesFor(cookie, onlyNormal) {
@@ -140,6 +157,8 @@ var TART_OPTIONS = [
 var BISCUIT_BASE = { atk: 30, hp: 35 };
 /* 비스킷 형태 = 쿠키의 전투 유형. 쿠키가 장착할 수 있는 비스킷은 같은 형태뿐이다. */
 var BISCUIT_FORMS = ['방어형', '돌격형', '침투형', '마법형', '사격형', '폭발형', '지원형', '회복형'];
+/* 형태 → 이미지 키 (js/images.js 의 IMG_DATA.biscuit). 받은 이미지: 주먹=돌격, 별=마법, 방패=방어, 활=사격, 쉐브론=지원, 단검=침투, 폭탄=폭발, 십자=회복 */
+var BISCUIT_IMG = { '방어형': 'defense', '돌격형': 'charge', '침투형': 'ambush', '마법형': 'magic', '사격형': 'ranged', '폭발형': 'bomber', '지원형': 'support', '회복형': 'healing' };
 /* 속성 12종 + 무속성(무속성 비스킷에는 "속성 피해 증가" 부옵션이 붙지 않는다) */
 var NO_ELEMENT = '무속성';
 var ELEMENTS = [
