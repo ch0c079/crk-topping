@@ -4,7 +4,7 @@
  * ========================================================= */
 'use strict';
 
-var APP_VERSION = '2026.12.11-1';
+var APP_VERSION = '2026.12.11-2';
 
 /* 장착 효과 11종 — 순서 = 화면(2열) 표시 순서 */
 var STATS = [
@@ -138,23 +138,32 @@ var TART_OPTIONS = [
 
 /* 비스킷: 30강 전설 비스킷. 기본 공격력 30%, 체력 35% + 부옵션 4개 */
 var BISCUIT_BASE = { atk: 30, hp: 35 };
+/* 비스킷 형태 = 쿠키의 전투 유형. 쿠키가 장착할 수 있는 비스킷은 같은 형태뿐이다. */
 var BISCUIT_FORMS = ['방어형', '돌격형', '침투형', '마법형', '사격형', '폭발형', '지원형', '회복형'];
+/* 속성 12종 + 무속성(무속성 비스킷에는 "속성 피해 증가" 부옵션이 붙지 않는다) */
+var NO_ELEMENT = '무속성';
 var ELEMENTS = [
   { name: '어둠', color: '#6b4fa0' }, { name: '전기', color: '#f2c230' }, { name: '불', color: '#e8552f' },
   { name: '땅', color: '#a0703a' }, { name: '독', color: '#8fb52f' }, { name: '빛', color: '#ffd86b' },
   { name: '얼음', color: '#7fd3f0' }, { name: '강철', color: '#9aa4ad' }, { name: '물', color: '#3a8de0' },
-  { name: '풀', color: '#4caf50' }, { name: '바람', color: '#8fdcc4' }, { name: '혼돈', color: '#c0398a' }
+  { name: '풀', color: '#4caf50' }, { name: '바람', color: '#8fdcc4' }, { name: '혼돈', color: '#c0398a' },
+  { name: NO_ELEMENT, color: '#b9ad98' }
 ];
 var ELEMENT_COLOR = {};
 ELEMENTS.forEach(function (e) { ELEMENT_COLOR[e.name] = e.color; });
 /* 비스킷 부옵션: 장착효과 11종 + 'el'(= 해당 비스킷 속성의 "○ 속성 피해 증가") */
 var BISCUIT_SUB_STATS = STAT_KEYS.concat(['el']);
+/* 속성에 따라 고를 수 있는 부옵션 목록 (무속성은 'el' 제외) */
+function biscuitSubStatsFor(element) {
+  return element === NO_ELEMENT ? STAT_KEYS.slice() : BISCUIT_SUB_STATS.slice();
+}
 function biscuitSubName(stat, element) {
   if (stat === 'el') return (element || '?') + ' 속성 피해 증가';
   return STAT_NAME[stat] || stat;
 }
 
-/* 쿠키별 비스킷 형태 기본값 (확인된 것만 채운다. 사용자가 앱에서 고르면 브라우저에 따로 저장됨)
+/* 쿠키별 전투 유형(=비스킷 형태) 기본값 — 확인된 것만 채운다.
+ * 사용자는 앱 설정 > 쿠키 관리에서 직접 지정/추가할 수 있고, 그 값이 이 표보다 우선한다(브라우저에 따로 저장됨).
  * 예) '퓨어바닐라 쿠키': '회복형' */
 var COOKIE_FORMS = {};
 
