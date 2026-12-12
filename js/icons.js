@@ -76,7 +76,7 @@ var Icons = (function () {
     size = size || 56;
     var key = BISCUIT_IMG[form];
     if (!key || typeof IMG_DATA === 'undefined' || !IMG_DATA.biscuit || !IMG_DATA.biscuit[key]) return biscuitSvg(form, element, size);
-    var ec = ELEMENT_COLOR[element];
+    var ec = element === NO_ELEMENT ? null : ELEMENT_COLOR[element];   // 무속성은 점 없이 기본 이미지
     return '<span class="ico im im-bis-' + key + '" role="img" aria-label="' + form + ' 비스킷' + (element ? ' · ' + element + ' 속성' : '') +
       '" style="width:' + size + 'px;height:' + size + 'px">' + (ec ? '<i class="el-dot" title="' + element + '" style="background:' + ec + '"></i>' : '') + '</span>';
   }

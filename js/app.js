@@ -26,7 +26,6 @@
   }
   /* 숨은 소수 둘째 자리: 게임의 부옵션은 소수 둘째 자리에서 반올림되어 보이므로,
    * 사용자가 소수 1자리로 입력한 값에 [-0.05, +0.04] 난수를 더해 내부에만 저장한다(화면에는 항상 소수 1자리). */
-  var SUB_CAP = { cd: 2.0 };   // 토핑 부옵션 상한(쿨타임 2.00) ⚠ 사용자 설명 기반
   function fuzz(v, prev, lo, hi) {
     var iv = toInt(v);
     if (isNaN(iv) || iv % 10 !== 0) return v;                         // 사용자가 2자리까지 직접 적은 값은 그대로
@@ -38,12 +37,15 @@
     if (b < a) return v;
     return (a + Math.floor(Math.random() * (b - a + 1))) / 100;
   }
-  function fuzzSubs(subs, prevSubs, caps) {
+  /* rangeOf(stat) → [최소, 최대] 또는 null. 범위가 있으면 숨은 값을 그 안으로 제한(예: 쿨타임 1→1.00~1.04, 2→1.95~2.00) */
+  function fuzzSubs(subs, prevSubs, rangeOf) {
     return subs.map(function (s, i) {
       var pv = prevSubs && prevSubs[i] && prevSubs[i][0] === s[0] ? prevSubs[i][1] : null;
-      return [s[0], fuzz(s[1], pv, null, caps ? caps[s[0]] : null)];
+      var rg = rangeOf ? rangeOf(s[0]) : null;
+      return [s[0], fuzz(s[1], pv, rg ? rg[0] : null, rg ? rg[1] : null)];
     });
   }
+  function topRange(series) { return function (k) { return subRange(k, series); }; }
   function fuzzTartMain(v, prev, T) {
     var inRange = T && T.tartRange && v >= T.tartRange[0] && v <= T.tartRange[1];
     return fuzz(v, prev, inRange ? T.tartRange[0] : null, inRange ? T.tartRange[1] : null);
@@ -108,7 +110,7 @@
       d.biscuits.push({ id: a[0], name: a[1], form: a[2], element: a[3], subs: subs });
     });
     if (o.hv !== 1) {   // 숨은 소수 둘째 자리가 없는 이전 데이터: 한 번만 난수 부여
-      d.toppings.forEach(function (p) { p.subs = fuzzSubs(p.subs, null, SUB_CAP); });
+      d.toppings.forEach(function (p) { p.subs = fuzzSubs(p.subs, null, topRange(p.series)); });
       d.tarts.forEach(function (t) { t.main = fuzzTartMain(Number(t.main), null, TOP_BY_KEY[t.type]); });
       d.biscuits.forEach(function (b) { b.subs = fuzzSubs(b.subs, null, null); });
       d.migrated = true;
@@ -162,7 +164,7 @@
     }
     container.innerHTML = h;
   }
-  function readSubs(container, n, label) {
+  function readSubs(container, n, label, rangeOf) {
     var subs = [], err = null;
     for (var i = 0; i < n; i++) {
       var sEl = container.querySelector('[data-sub-stat="' + i + '"]'), vEl = container.querySelector('[data-sub-val="' + i + '"]');
@@ -170,6 +172,8 @@
       vEl.classList.toggle('invalid', isNaN(v));
       if (!sEl.value) { err = err || (label + ' ' + (i + 1) + '번 종류를 선택하세요.'); continue; }
       if (isNaN(v)) { err = err || (label + ' ' + (i + 1) + '번 수치를 확인하세요. (예: 2.5)'); continue; }
+      var rg = rangeOf ? rangeOf(sEl.value) : null;
+      if (rg && (v < rg[0] || v > rg[1])) { vEl.classList.add('invalid'); err = err || (label + ' ' + (i + 1) + '번: ' + STAT_NAME[sEl.value] + '은(는) ' + rg[0] + '~' + rg[1] + '% 범위입니다.'); continue; }
       subs.push([sEl.value, v]);
     }
     return { subs: subs, err: err };
@@ -265,6 +269,7 @@
       if (allowed.indexOf(FT.type) < 0) FT.type = allowed[0];
       refreshToppingForm();
     };
+    $('ft-subs').addEventListener('change', function (e) { if (e.target.dataset && e.target.dataset.subStat !== undefined) refreshSubHint(e.target); });
     $('form-topping').addEventListener('input', refreshToppingPreview);
     $('form-topping').addEventListener('change', refreshToppingPreview);
     $('ft-save').onclick = saveTopping;
@@ -329,7 +334,24 @@
     return go(0);
   }
 
+  /* 시리즈에 따라 부옵션 선택지(특별 토핑은 6종)와 입력칸 안내(범위) 갱신 */
+  function refreshToppingSubOptions(keep) {
+    var series = $('ft-series').value, list = subStatsFor(series);
+    if (!keep && FT.edit) { var ep = DB.toppings.find(function (x) { return x.id === FT.edit; }); if (ep) keep = ep.subs.map(function (x) { return x[0]; }); }
+    (keep || []).forEach(function (k) { if (list.indexOf(k) < 0) list.push(k); });
+    $('ft-subs').querySelectorAll('[data-sub-stat]').forEach(function (sel) {
+      var cur = sel.value; if (list.indexOf(cur) < 0) cur = '';
+      sel.innerHTML = optHtml(list.map(function (k) { return { v: k, t: STAT_NAME[k] }; }), cur, '부옵션 선택');
+      sel.value = cur;
+      refreshSubHint(sel);
+    });
+  }
+  function refreshSubHint(sel) {
+    var v = $('ft-subs').querySelector('[data-sub-val="' + sel.dataset.subStat + '"]'), rg = sel.value ? subRange(sel.value, $('ft-series').value) : null;
+    if (v) v.placeholder = rg ? rg[0] + '~' + rg[1] : '%';
+  }
   function refreshToppingForm() {
+    refreshToppingSubOptions();
     setTypeActive($('ft-types'), FT.type, seriesTypes($('ft-series').value));
     refreshToppingPreview();
   }
@@ -341,18 +363,18 @@
   function saveTopping() {
     var series = $('ft-series').value;
     if (seriesTypes(series).indexOf(FT.type) < 0) return toast('이 시리즈에는 ' + TOP_BY_KEY[FT.type].name + ' 토핑이 없습니다.');
-    var r = readSubs($('ft-subs'), 3, '부옵션');
+    var r = readSubs($('ft-subs'), 3, '부옵션', topRange(series));
     if (r.err) return toast(r.err);
     if (FT.edit) {
       var p = DB.toppings.find(function (x) { return x.id === FT.edit; });
-      if (p) { p.type = FT.type; p.series = series; p.subs = fuzzSubs(r.subs, p.subs, SUB_CAP); }
+      if (p) { p.type = FT.type; p.series = series; p.subs = fuzzSubs(r.subs, p.subs, topRange(series)); }
       toast('토핑 #' + FT.edit + ' 수정됨');
       cancelToppingEdit();
     } else {
       var qty = Math.floor(Number($('ft-qty').value) || 1);
       if (qty < 1 || qty > 999) return toast('수량은 1~999 사이로 입력하세요.');
       if (DB.toppings.length + qty > LIMITS.toppings) return toast('토핑은 최대 ' + LIMITS.toppings + '개까지 저장할 수 있습니다.');
-      for (var i = 0; i < qty; i++) DB.toppings.push({ id: DB.nid.p++, type: FT.type, series: series, subs: fuzzSubs(r.subs, null, SUB_CAP) });
+      for (var i = 0; i < qty; i++) DB.toppings.push({ id: DB.nid.p++, type: FT.type, series: series, subs: fuzzSubs(r.subs, null, topRange(series)) });
       toast(TOP_BY_KEY[FT.type].name + ' 토핑 ' + qty + '개 추가 (총 ' + DB.toppings.length + '개)');
       clearSubVals($('ft-subs')); $('ft-qty').value = 1;
       var first = $('ft-subs').querySelector('[data-sub-val="0"]'); if (first) first.focus();
@@ -362,7 +384,7 @@
   function editTopping(id) {
     var p = DB.toppings.find(function (x) { return x.id === id; }); if (!p) return;
     FT.edit = id; FT.type = p.type;
-    $('ft-series').value = p.series; fillSubs($('ft-subs'), p.subs);
+    $('ft-series').value = p.series; refreshToppingSubOptions(p.subs.map(function (x) { return x[0]; })); fillSubs($('ft-subs'), p.subs);
     $('ft-title').innerHTML = '토핑 수정 <small>#' + id + '</small>';
     $('ft-save').textContent = '수정 저장'; $('ft-cancel').classList.remove('hidden'); $('ft-qty-wrap').classList.add('hidden');
     refreshToppingForm(); renderToppingList();
@@ -1100,9 +1122,9 @@
     function r1(a, b) { return Math.round((a + rnd() * (b - a)) * 10) / 10; }
     for (var i = 0; i < 300 && DB.toppings.length < LIMITS.toppings; i++) {
       var sp = rnd() < 0.15, s = sp ? pick(SERIES) : null, types = seriesTypes(sp ? s.name : NORMAL_SERIES);
-      var pool = TOPPING_SUB_STATS.slice(), subs = [];
-      for (var k = 0; k < 3; k++) subs.push([pool.splice(Math.floor(rnd() * pool.length), 1)[0], r1(1, 6)]);
-      DB.toppings.push({ id: DB.nid.p++, type: pick(types), series: sp ? s.name : NORMAL_SERIES, subs: fuzzSubs(subs, null, SUB_CAP) });
+      var pool = subStatsFor(sp ? s.name : NORMAL_SERIES), subs = [];
+      for (var k = 0; k < 3; k++) { var st = pool.splice(Math.floor(rnd() * pool.length), 1)[0], rg = subRange(st, sp ? s.name : NORMAL_SERIES); subs.push([st, r1(rg[0], rg[1])]); }
+      DB.toppings.push({ id: DB.nid.p++, type: pick(types), series: sp ? s.name : NORMAL_SERIES, subs: fuzzSubs(subs, null, topRange(sp ? s.name : NORMAL_SERIES)) });
     }
     for (var j = 0; j < 30 && DB.tarts.length < LIMITS.tarts; j++) {
       var T = pick(TOPPINGS);

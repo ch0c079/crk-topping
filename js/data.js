@@ -4,7 +4,7 @@
  * ========================================================= */
 'use strict';
 
-var APP_VERSION = '2026.12.11-4';
+var APP_VERSION = '2026.12.12-1';
 
 /* 장착 효과 11종 — 순서 = 화면(2열) 표시 순서 */
 var STATS = [
@@ -26,6 +26,19 @@ STATS.forEach(function (s, i) { STAT_INDEX[s.key] = i; STAT_NAME[s.key] = s.name
 
 /* 토핑 부옵션 가능 스탯 (피해감소 무시 제외 10종) */
 var TOPPING_SUB_STATS = STAT_KEYS.filter(function (k) { return k !== 'ign'; });
+/* 토핑 부옵션 수치 범위(%, 사용자 제공 2026-12-12). 일반 토핑 / 특별 토핑(특별 토핑은 아래 6종만 등장) */
+var SUB_RANGE_NORMAL = {
+  atk: [1, 3], def: [1, 3], hp: [1, 3], aspd: [1, 3], crit: [1, 3], cd: [1, 2],
+  dr: [1, 6], cdr: [3, 4], buff: [1, 2], debuff: [1, 2]
+};
+var SUB_RANGE_SPECIAL = { atk: [2, 3], aspd: [2, 3], crit: [2, 3], cd: [1.5, 2], dr: [4.5, 6], cdr: [3.5, 4] };
+function subRange(stat, series) {
+  var t = (series && series !== NORMAL_SERIES) ? SUB_RANGE_SPECIAL : SUB_RANGE_NORMAL;
+  return t[stat] || null;
+}
+function subStatsFor(series) {
+  return TOPPING_SUB_STATS.filter(function (k) { return !!subRange(k, series); });
+}
 
 /* 토핑 10종 — 12강 고급 토핑 기준
  * main: 12강 주옵션 수치, set: 토핑+타르트 개수별 세트 효과(최고 단계 1개만 적용, 4개 = 3세트 효과)
